@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Transportation Optimizer</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+  <style>
+    body { padding: 30px; }
+    pre { background: #f8f9fa; padding: 15px; border-radius: 5px; }
+    table th, table td { text-align: center; }
+  </style>
+</head>
+<body>
+  <h2>Transportation Problem Optimizer (GraphQL)</h2>
+
+  <form id="form">
+    <div class="mb-3">
+      <label class="form-label">Supply (comma-separated):</label>
+      <input type="text" id="supply" class="form-control" value="20,30,50">
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label">Demand (comma-separated):</label>
+      <input type="text" id="demand" class="form-control" value="30,40,30">
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label">Cost Matrix (comma-separated rows):</label>
+      <textarea id="cost" class="form-control" rows="4">8,6,10
+9,12,13
+14,9,16</textarea>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Optimize</button>
+  </form>
+
+  <hr>
+
+  <div id="result"></div>
+
+  <div class="d-flex gap-2 mb-3">
+  <button id="showLogs" class="btn btn-secondary">Show Logs</button>
+  <button id="clearLogs" class="btn btn-danger">Clear Logs</button>
+</div>
+
+
+  <pre id="logOutput" style="max-height: 300px; overflow-y: scroll;"></pre>
+
+  <script>
+  function isMatrixValid(cost, supplyLen, demandLen) {
+    if (cost.length !== supplyLen) return false;
+    return cost.every(row => row.length === demandLen);
+  }
+
+  document.getElementById("form").addEventListener("submit", async function (e) {
+    e.preventDefault();
+
+    const supplyInput = document.getElementById("supply").value;
+    const demandInput = document.getElementById("demand").value;
+    const costInput = document.getElementById("cost").value.trim();
+
+    if (!supplyInput || !demandInput || !costInput) {
+      alert("Please fill all input fields.");
+      return;
+    }
+
+    const supply = supplyInput.split(',').map(Number);
+    const demand = demandInput.split(',').map(Number);
+    const cost = costInput.split('\n').map(row =>
+      row.split(',').map(Number)
+    );
+
+    if (supply.some(isNaN) || demand.some(isNaN) || cost.flat().some(isNaN)) {
+      alert("Supply, demand, and cost values must all be numbers.");
+      return;
+    }
+
+    if (!isMatrixValid(cost, supply.length, demand.length)) {
+      alert(`Cost matrix must have ${supply.length} rows and ${demand.length} columns.`);
+      return;
+    }
+
+    const query = `
+      mutation {
+        optimize(
+          supply: [${supply}],
+          demand: [${demand}],
+          cost: [${cost.map(row => `[${row}]`).join(',')}]
+        ) {
+          allocation
+          totalCost
+        }
+      }
+    `;
+
+    const res = await fetch("/graphql", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query })
+    });
+
+    const json = await res.json();
+
+    if (json.errors) {
+      document.getElementById("result").innerHTML = `<p class="text-danger">❌ Error: ${json.errors[0].message}</p>`;
+      console.error("GraphQL Error:", json.errors);
+    } else {
+      const result = json.data.optimize;
+      const allocationMatrix = result.allocation;
+      let tableHtml = '<table class="table table-bordered"><thead><tr><th>Source \\ Destination</th>';
+      allocationMatrix[0].forEach((_, colIndex) => {
+        tableHtml += `<th>D${colIndex + 1}</th>`;
+      });
+      tableHtml += '</tr></thead><tbody>';
+      allocationMatrix.forEach((row, rowIndex) => {
+        tableHtml += `<tr><th>S${rowIndex + 1}</th>`;
+        row.forEach(cell => {
+          tableHtml += `<td>${cell}</td>`;
+        });
+        tableHtml += '</tr>';
+      });
+      tableHtml += '</tbody></table>';
+
+      document.getElementById("result").innerHTML = `
+        <h4>Result:</h4>
+        <p><strong>Total Cost:</strong> $${result.totalCost}</p>
+        <h5>Allocation Matrix:</h5>
+        ${tableHtml}
+      `;
+    }
+  });
+
+  document.getElementById("showLogs").addEventListener("click", async () => {
+    const res = await fetch("/logs");
+    const text = await res.text();
+    document.getElementById("logOutput").textContent = text;
+  });
+  document.getElementById("clearLogs").addEventListener("click", async () => {
+  const confirmClear = confirm("Are you sure you want to clear the logs?");
+  if (!confirmClear) return;
+
+  const res = await fetch("/logs", { method: "DELETE" });
+  if (res.ok) {
+    alert("Logs cleared.");
+    document.getElementById("logOutput").textContent = "";
+  } else {
+    alert("Failed to clear logs.");
+  }
+});
+
+</script>
+
+</body>
+</html>

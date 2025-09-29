@@ -1,0 +1,30 @@
+services:
+  optimizer1:
+    build: .
+    container_name: optimizer1
+    ports:
+      - "8001:8000"
+    volumes:
+      - ./logs:/app/logs
+    environment:
+      - OPTIMIZER_ID=1
+
+  optimizer2:
+    build: .
+    container_name: optimizer2
+    ports:
+      - "8002:8000"
+    volumes:
+      - ./logs:/app/logs
+    environment:
+      - OPTIMIZER_ID=2
+
+  optimizer3:
+    build: .
+    container_name: optimizer3
+    ports:
+      - "8003:8000"
+    volumes:
+      - ./logs:/app/logs
+    environment:
+      - OPTIMIZER_ID=3
